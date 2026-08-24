@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+  <title>LDR Birthday Protocol</title>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #050505;
+      --surface: #0a0a0a;
+      --text: #f0f0f0;
+      --accent: #ff003c;
+      --glow: rgba(255, 0, 60, 0.4);
+      --steam: #66c0f4;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background-color: var(--bg); color: var(--text); font-family: 'Share Tech Mono', monospace; text-transform: uppercase; }
+
+    /* Оверлей монитора */
+    .scanlines { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.3) 50%); background-size: 100% 4px; z-index: 100; pointer-events: none; opacity: 0.6; }
+    .vignette { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: radial-gradient(circle, rgba(0,0,0,0) 40%, rgba(0,0,0,0.9) 100%); z-index: 99; pointer-events: none; }
+
+    /* Цифровой шум (Canvas) */
+    #matrix-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; opacity: 0.15; pointer-events: none; }
+
+    /* 1. Эффект *звёздочек* (Тревожный) */
+    .keyword { color: #fff; background: rgba(255, 0, 60, 0.2); text-shadow: 0 0 8px var(--accent); display: inline-block; padding: 0 2px; animation: word-shake 0.15s infinite; }
+    @keyframes word-shake { 0% { transform: translate(0, 0) skewX(0deg); } 25% { transform: translate(-1px, 1px) skewX(2deg); } 50% { transform: translate(1px, -1px) skewX(-2deg); } 75% { transform: translate(-1px, -1px) skewX(1deg); } 100% { transform: translate(0, 0) skewX(0deg); } }
+
+    /* 2. Эффект ~тильд~ (Агрессивный глитч) */
+    .aggressive { 
+      color: var(--accent); 
+      font-weight: bold; 
+      text-shadow: 2px 2px 0px rgba(255,255,255,0.7), -2px -2px 0px rgba(0, 255, 255, 0.7); 
+      display: inline-block; 
+      padding: 0 4px; 
+      letter-spacing: 2px;
+      animation: aggro-jitter 0.1s infinite; 
+    }
+    @keyframes aggro-jitter { 
+      0% { transform: translate(0, 0) scale(1) skewX(0deg); } 
+      25% { transform: translate(-2px, 2px) scale(1.1) skewX(10deg); } 
+      50% { transform: translate(2px, -2px) scale(0.9) skewX(-10deg); } 
+      75% { transform: translate(-2px, -2px) scale(1.05) skewX(5deg); } 
+      100% { transform: translate(0, 0) scale(1) skewX(0deg); } 
+    }
+    
+    /* Экран инициализации */
+    #init-screen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 300; display: flex; align-items: center; justify-content: center; color: var(--accent); font-size: 1.5rem; cursor: pointer; animation: pulse-text 1.5s infinite; }
+    @keyframes pulse-text { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+    /* Фейковый BIOS */
+    #boot-screen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; color: #ff003c; z-index: 200; padding: 15px; font-size: 0.9rem; line-height: 1.3; display: none; flex-direction: column; justify-content: flex-end; }
+    .boot-line { margin: 2px 0; opacity: 0.8; }
+
+    /* Основной контейнер с 3D параллаксом */
+    #scene { position: relative; width: 100%; height: 100%; display: none; align-items: center; justify-content: center; perspective: 1000px; z-index: 10; }
+    .container { width: 100%; max-width: 400px; display: flex; flex-direction: column; align-items: center; gap: 30px; text-align: center; transform-style: preserve-3d; transform: rotateX(var(--ry, 0deg)) rotateY(var(--rx, 0deg)); transition: transform 0.1s ease-out; padding: 20px; }
+    
+    /* Анимация включения CRT */
+    .crt-turn-on { animation: crt-on 0.4s cubic-bezier(0.23, 1, 0.32, 1) forwards; }
+    @keyframes crt-on { 0% { transform: scale(1, 0.005); background: #fff; } 30% { transform: scale(1, 0.005); background: #fff; } 100% { transform: scale(1, 1); background: transparent; } }
+
+    /* КУБ РОБОТА */
+    .cube { width: 140px; height: 140px; background: var(--surface); border: 2px solid var(--accent); display: flex; align-items: center; justify-content: center; gap: 10px; box-shadow: 0 0 20px var(--glow), inset 0 0 15px var(--glow); transition: all 0.2s; transform: translateZ(30px); }
+    .cube.glitching { animation: glitch-anim 0.2s infinite linear alternate-reverse; filter: hue-rotate(90deg); }
+    @keyframes glitch-anim { 0% { transform: translateZ(30px) translate(2px, 2px) skewX(2deg); } 20% { transform: translateZ(30px) translate(-2px, -2px) skewX(-2deg); } 40% { transform: translateZ(30px) translate(2px, -2px) skewX(0deg); } 60% { transform: translateZ(30px) translate(-2px, 2px) skewX(2deg); } 100% { transform: translateZ(30px) translate(0, 0) skewX(0deg); } }
+    .eye { font-size: 3rem; color: var(--accent); text-shadow: 0 0 10px var(--accent); }
+
+    /* ТЕРМИНАЛ */
+    .terminal { min-height: 100px; display: flex; flex-direction: column; gap: 8px; transform: translateZ(20px); text-shadow: 0 0 5px rgba(255, 255, 255, 0.3); }
+    .line { font-size: 1.1rem; opacity: 0; animation: appear 0.2s forwards; }
+    @keyframes appear { to { opacity: 1; } }
+    .cursor { display: inline-block; width: 10px; height: 1.1em; background-color: var(--accent); vertical-align: middle; margin-left: 5px; animation: pulse-cursor 1s infinite steps(2); }
+    @keyframes pulse-cursor { 0% { opacity: 1; } 100% { opacity: 0; } }
+
+    /* PIN CODE */
+    .pin-container { display: none; flex-direction: column; gap: 10px; align-items: center; transform: translateZ(20px); }
+    .pin-display { display: flex; gap: 10px; font-size: 2rem; color: var(--accent); letter-spacing: 5px; text-shadow: 0 0 10px var(--glow); border-bottom: 2px solid var(--accent); padding-bottom: 5px; width: 120px; justify-content: center; }
+    .pin-input-hidden { position: absolute; opacity: 0; width: 0; height: 0; }
+    .pin-error { color: var(--accent); font-size: 0.9rem; opacity: 0; text-shadow: 0 0 5px var(--accent); font-weight: bold;}
+
+    /* КНОПКА HOLD TO HACK */
+    .btn { position: relative; appearance: none; background: transparent; color: var(--accent); border: 2px solid var(--accent); padding: 16px 32px; font-family: 'Share Tech Mono', monospace; font-size: 1.1rem; font-weight: bold; cursor: pointer; display: none; box-shadow: 0 0 15px var(--glow), inset 0 0 10px var(--glow); overflow: hidden; user-select: none; transform: translateZ(40px); }
+    .btn-text { position: relative; z-index: 2; pointer-events: none; }
+    .btn-progress { position: absolute; top: 0; left: 0; height: 100%; width: 0%; background: var(--accent); z-index: 1; opacity: 0.3; transition: width 0.1s linear; }
+
+    /* ЭКРАНЫ ПОСЛЕ ПРАНКА */
+    .gotcha { display: none; flex-direction: column; align-items: center; gap: 16px; width: 100%; transform: translateZ(30px); }
+    #gotcha-title { font-size: 2rem; color: var(--accent); text-shadow: 0 0 10px var(--glow); margin: 0; z-index: 2;}
+    
+    /* STEAM БЛОК */
+    /* Увеличен margin-top, чтобы рука не закрывала заголовок */
+    .steam-block { display: none; flex-direction: column; align-items: center; gap: 30px; margin-top: 70px; animation: appear 0.5s forwards; z-index: 1;}
+    .steam-button { position: relative; width: 90px; height: 90px; background: #111; border: 2px solid #333; border-radius: 10px; display: flex; align-items: center; justify-content: center; transition: all 0.3s; }
+    .steam-img { width: 50px; height: 50px; opacity: 0.3; filter: grayscale(100%); transition: all 0.3s; }
+    .steam-button.active { border-color: var(--steam); background: rgba(102, 192, 244, 0.1); box-shadow: 0 0 30px rgba(102, 192, 244, 0.4), inset 0 0 15px rgba(102, 192, 244, 0.4); }
+    .steam-button.active .steam-img { opacity: 1; filter: grayscale(0%); }
+
+    /* УКАЗАТЕЛЬ */
+    .hand { position: absolute; top: -70px; left: 50%; transform: translateX(-50%); font-size: 3rem; color: var(--accent); text-shadow: 0 0 10px var(--accent); opacity: 0; pointer-events: none; z-index: 5; }
+    .hand.poking { animation: strike 2s forwards; }
+    @keyframes strike { 0% { opacity: 0; transform: translateX(-50%) translateY(-40px); } 15% { opacity: 1; transform: translateX(-50%) translateY(0px); } 25% { transform: translateX(-50%) translateY(20px) scaleY(0.5); color: #fff; } 35%, 100% { opacity: 1; transform: translateX(-50%) translateY(5px); color: var(--steam); text-shadow: 0 0 10px var(--steam); } }
+    .steam-text { opacity: 0; font-size: 1.1rem; color: var(--steam); text-shadow: 0 0 10px rgba(102, 192, 244, 0.5); margin: 0; transition: opacity 0.5s; text-align: center; }
+  </style>
+</head>
+<body>
+
+  <!-- Матричный фон, сканлайны -->
+  <canvas id="matrix-canvas"></canvas>
+  <div class="scanlines"></div>
+  <div class="vignette"></div>
+
+  <!-- Этапы запуска -->
+  <div id="init-screen">> TAP TO INITIALIZE <</div>
+  <div id="boot-screen"></div>
+
+  <!-- Основная сцена с 3D -->
+  <div id="scene">
+    <div class="container crt-turn-on" id="app">
+      <div class="cube" id="cube">
+        <span class="eye" id="eye-l">[</span>
+        <span class="eye" id="eye-r">]</span>
+      </div>
+
+      <div class="terminal" id="text-container"></div>
+
+      <!-- Ввод PIN -->
+      <div class="pin-container" id="pin-container">
+        <div>> ENTER PIN_CODE:</div>
+        <div class="pin-display" id="pin-display">____</div>
+        <div class="pin-error" id="pin-error">~ACCESS DENIED~</div>
+        <input type="number" inputmode="numeric" pattern="[0-9]*" class="pin-input-hidden" id="pin-input" maxlength="4">
+      </div>
+
+      <!-- Взлом -->
+      <button class="btn" id="gift-btn">
+        <div class="btn-progress" id="btn-progress"></div>
+        <span class="btn-text">HOLD TO HACK</span>
+      </button>
+
+      <!-- Финал -->
+      <div class="gotcha" id="gotcha-screen">
+        <h2 id="gotcha-title">SYSTEM_ERROR</h2>
+        <div class="steam-block" id="steam-block">
+          <div class="steam-button" id="steam-icon-bg">
+            <img src="https://upload.wikimedia.org/wikipedia/commons/8/83/Steam_icon_logo.svg" alt="Steam" class="steam-img">
+            <div class="hand" id="hand-pointer">▼</div>
+          </div>
+          <p class="steam-text" id="steam-final-text">ПОПАЛСЯ.......<br>ЗАГЛЯНИ НА ПОЧТУ ПОДАРОК ЖДЁТ ТАМ.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  /* === НАСТРОЙКИ === */
+  const CORRECT_PIN = "2026"; 
+  const rickrollUrl = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=RDdQw4w9WgXcQ&start_radio=1';
+  const wait = (ms) => new Promise(res => setTimeout(res, ms));
+
+  /* === WEB AUDIO SYNTH === */
+  let actx;
+  function initAudio() {
+    if(actx) return;
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    actx = new AudioContext();
+  }
+
+  function playAmbient() {
+    const osc = actx.createOscillator();
+    const filter = actx.createBiquadFilter();
+    const gain = actx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.value = 40; 
+    filter.type = 'lowpass';
+    filter.frequency.value = 200;
+    gain.gain.value = 0.1;
+    osc.connect(filter); filter.connect(gain); gain.connect(actx.destination);
+    osc.start();
+  }
+
+  function playTypeSound() {
+    if(!actx) return;
+    const osc = actx.createOscillator();
+    const gain = actx.createGain();
+    osc.type = 'square';
+    osc.frequency.value = 800 + Math.random()*400;
+    gain.gain.setValueAtTime(0.05, actx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + 0.05);
+    osc.connect(gain); gain.connect(actx.destination);
+    osc.start(); osc.stop(actx.currentTime + 0.05);
+  }
+
+  function playGlitchSound() {
+    const osc = actx.createOscillator();
+    const gain = actx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(100, actx.currentTime);
+    osc.frequency.linearRampToValueAtTime(800, actx.currentTime + 0.1);
+    osc.frequency.linearRampToValueAtTime(50, actx.currentTime + 0.2);
+    gain.gain.setValueAtTime(0.1, actx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, actx.currentTime + 0.3);
+    osc.connect(gain); gain.connect(actx.destination);
+    osc.start(); osc.stop(actx.currentTime + 0.3);
+  }
+
+  /* === MATRIX BACKGROUND === */
+  const canvas = document.getElementById('matrix-canvas');
+  const ctx = canvas.getContext('2d');
+  canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+  const letters = '0123456789ABCDEF'.split('');
+  const fontSize = 14;
+  const columns = canvas.width / fontSize;
+  const drops = Array.from({length: columns}).fill(1);
+  
+  function drawMatrix() {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#ff003c';
+    ctx.font = fontSize + 'px Share Tech Mono';
+    for (let i = 0; i < drops.length; i++) {
+      const text = letters[Math.floor(Math.random() * letters.length)];
+      ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+      if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) drops[i] = 0;
+      drops[i]++;
+    }
+    requestAnimationFrame(drawMatrix);
+  }
+  drawMatrix();
+
+  /* === 3D ПАРАЛЛАКС === */
+  const scene = document.getElementById('scene');
+  const container = document.getElementById('app');
+  function handleMove(x, y, w, h) {
+    const rx = ((x / w) - 0.5) * 20; 
+    const ry = -((y / h) - 0.5) * 20; 
+    container.style.setProperty('--rx', rx);
+    container.style.setProperty('--ry', ry);
+  }
+  window.addEventListener('mousemove', (e) => handleMove(e.clientX, e.clientY, window.innerWidth, window.innerHeight));
+  window.addEventListener('deviceorientation', (e) => {
+    if(!e.gamma || !e.beta) return;
+    let x = e.gamma; let y = e.beta - 45;
+    x = Math.max(-30, Math.min(30, x)); y = Math.max(-30, Math.min(30, y));
+    container.style.setProperty('--rx', x/1.5);
+    container.style.setProperty('--ry', -y/1.5);
+  });
+
+  /* === ИНИЦИАЛИЗАЦИЯ И BIOS === */
+  document.getElementById('init-screen').addEventListener('click', async () => {
+    initAudio();
+    playAmbient();
+    document.getElementById('init-screen').style.display = 'none';
+    
+    const bootScreen = document.getElementById('boot-screen');
+    bootScreen.style.display = 'flex';
+    
+    const bootLines = ["BIOS Date 08/24/26 13:37:00", "CPU: Cyberdyne Systems", "Memory: 16777216K OK", "Mounting VFS... [OK]", "OVERRIDE PROTOCOL INITIATED"];
+    for (let line of bootLines) {
+      const el = document.createElement('div'); el.className = 'boot-line'; el.textContent = line;
+      bootScreen.appendChild(el);
+      playTypeSound();
+      await wait(Math.random() * 300 + 100);
+    }
+    await wait(500);
+    bootScreen.style.display = 'none';
+    scene.style.display = 'flex';
+    setTimeout(playScenario, 800);
+  });
+
+  /* === СЦЕНАРИЙ И ТРЯСУЩИЕСЯ СЛОВА === */
+  const cube = document.getElementById('cube');
+  const eyeL = document.getElementById('eye-l'); const eyeR = document.getElementById('eye-r');
+  const textContainer = document.getElementById('text-container');
+  let currentCursor = null;
+
+  const setEmotion = (eyeShape, color) => {
+    const parts = eyeShape.split(' ');
+    eyeL.textContent = parts[0]; 
+    
+    // Умная логика для смайликов: если ввели целое слово (например UWU или ^^3), не дублируем
+    if (parts.length === 1) {
+      eyeR.textContent = parts[0].length >= 3 ? '' : parts[0];
+    } else {
+      eyeR.textContent = parts[1];
+    }
+    
+    document.documentElement.style.setProperty('--accent', color);
+    document.documentElement.style.setProperty('--glow', color + '66');
+  };
+
+  async function playScenario() {
+    const msgs = [
+      { text: "> ПРИВЕТ...", color: "#ff003c", eye: "[ ]", delay: 1000 },
+      { text: "> ТЫ ЖЕ ЗНАЕШЬ ЧТО СЕГОДНЯ ЗА *ДЕНЬ*?", color: "#f0f0f0", eye: "? ?", delay: 2000 },
+{ text: "> И ПРАВДА ПОЧЕМУ ТЕБЕ НЕ ЗНАТЬ", color: "#f0f0f0", eye: "? ?", delay: 2000 },
+      { text: "> ВО ВСЯКОМ СЛУЧАЕ *ДЕНИС*, ПОЗДРАВЛЯЮ ТЕБЯ...", color: "#00ffff", eye: "♥ ♥", delay: 800 },
+      { text: "> С ТВОИМ *ДНЁМ РОЖДЕНИЯ*", color: "#FFC0CB", eye: "UWU", delay: 1500 },
+{ text: "> АХ ДА........", color: "#FFC0CB", eye: "- -", delay: 1500 },
+{ text: "> ЕСТЬ ЕЩЁ ~КОЕ-ЧТО~.......", color: "#EE204D", eye: "= =", delay: 1500 },
+{ text: "> ВОТ ~ОНО~", color: "#EE204D", eye: "X X", delay: 1500 },
+
+
+    ];
+
+    for (let step of msgs) {
+      setEmotion(step.eye, step.color);
+      
+      const line = document.createElement('div'); 
+      line.className = 'line'; 
+      textContainer.appendChild(line);
+      
+      if (currentCursor) currentCursor.remove();
+      currentCursor = document.createElement('span'); 
+      currentCursor.className = 'cursor';
+      line.appendChild(currentCursor);
+
+      let isKeyword = false;
+      let keywordSpan = null;
+      let isAggressive = false;
+      let aggroSpan = null;
+
+      for (let char of step.text) {
+        if (char === '*') {
+          isKeyword = !isKeyword; 
+          if (isKeyword) {
+            keywordSpan = document.createElement('span');
+            keywordSpan.className = 'keyword';
+            line.insertBefore(keywordSpan, currentCursor);
+          }
+          continue; 
+        }
+        if (char === '~') {
+          isAggressive = !isAggressive; 
+          if (isAggressive) {
+            aggroSpan = document.createElement('span');
+            aggroSpan.className = 'aggressive';
+            line.insertBefore(aggroSpan, currentCursor);
+          }
+          continue; 
+        }
+
+        if (isKeyword) {
+          keywordSpan.textContent += char;
+        } else if (isAggressive) {
+          aggroSpan.textContent += char;
+        } else {
+          const textNode = document.createTextNode(char);
+          line.insertBefore(textNode, currentCursor);
+        }
+        
+        playTypeSound();
+        await wait(40);
+      }
+      
+      let pauseTime = step.delay !== undefined ? step.delay : 1000;
+      await wait(pauseTime);
+    }
+    
+    document.getElementById('pin-container').style.display = 'flex';
+    document.getElementById('pin-display').addEventListener('click', () => {
+      document.getElementById('pin-input').focus();
+    });
+  }
+
+  /* === PIN INPUT === */
+  const pinInput = document.getElementById('pin-input');
+  const pinDisplay = document.getElementById('pin-display');
+  const pinError = document.getElementById('pin-error');
+  
+  pinInput.addEventListener('input', () => {
+    let val = pinInput.value;
+    pinDisplay.textContent = val.padEnd(4, '_');
+    playTypeSound();
+    
+    if (val.length === 4) {
+      if (val === CORRECT_PIN) {
+        setEmotion('♥ ♥', '#00ffff');
+        pinError.textContent = "ACCESS GRANTED";
+        pinError.style.color = "#00ffff";
+        pinError.style.opacity = 1;
+        pinError.className = 'pin-error'; // убираем агрессивный класс
+        pinInput.disabled = true;
+        setTimeout(() => {
+          document.getElementById('pin-container').style.display = 'none';
+          document.getElementById('gift-btn').style.display = 'block';
+          setTimeout(()=> document.getElementById('gift-btn').classList.add('visible'), 50);
+        }, 1000);
+      } else {
+        playGlitchSound();
+        if(navigator.vibrate) navigator.vibrate([50, 50, 50]);
+        pinError.style.opacity = 1;
+        pinError.classList.add('aggressive');
+        cube.classList.add('glitching');
+        setTimeout(() => {
+          pinInput.value = ''; pinDisplay.textContent = '____';
+          pinError.style.opacity = 0; cube.classList.remove('glitching');
+          pinError.classList.remove('aggressive');
+        }, 800);
+      }
+    }
+  });
+
+  /* === HOLD TO HACK === */
+  const btn = document.getElementById('gift-btn');
+  const progressBar = document.getElementById('btn-progress');
+  let holdProgress = 0, holdInterval = null, hacked = false;
+
+  const startHold = (e) => {
+    if (hacked) return; e.preventDefault();
+    holdInterval = setInterval(() => {
+      holdProgress += 2; progressBar.style.width = holdProgress + '%';
+      if (holdProgress % 10 === 0) playTypeSound(); 
+      if (holdProgress % 20 === 0 && navigator.vibrate) navigator.vibrate(holdProgress / 2);
+      if (holdProgress >= 100) completeHack();
+    }, 30);
+  };
+  const stopHold = () => { if (hacked) return; clearInterval(holdInterval); holdProgress = 0; progressBar.style.width = '0%'; };
+
+  btn.addEventListener('mousedown', startHold); btn.addEventListener('touchstart', startHold, {passive: false});
+  btn.addEventListener('mouseup', stopHold); btn.addEventListener('mouseleave', stopHold); btn.addEventListener('touchend', stopHold);
+
+  function completeHack() {
+    hacked = true; clearInterval(holdInterval);
+    playGlitchSound();
+    if (navigator.vibrate) navigator.vibrate([100, 50, 500]);
+    window.open(rickrollUrl, '_blank', 'noopener');
+    
+    btn.style.display = 'none'; textContainer.style.display = 'none';
+    document.getElementById('gotcha-screen').style.display = 'flex';
+    setEmotion('X X', '#ff003c');
+
+    setTimeout(() => {
+      document.getElementById('gotcha-title').textContent = 'OVERRIDE_ACCEPTED';
+      document.getElementById('gotcha-title').style.color = 'var(--steam)';
+      document.getElementById('steam-block').style.display = 'flex';
+      
+      setTimeout(() => {
+        document.getElementById('hand-pointer').classList.add('poking');
+        setTimeout(() => {
+          if (navigator.vibrate) navigator.vibrate([100, 50, 100]); 
+          playTypeSound(); 
+          document.getElementById('steam-icon-bg').classList.add('active');
+          document.getElementById('steam-final-text').style.opacity = '1';  
+          setEmotion('♥ ♥', 'var(--steam)'); 
+        }, 500); 
+      }, 1000);
+    }, 3000);
+  }
+</script>
+</body>
+</html>
